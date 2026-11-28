@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>N109区 城市地图 | N109 Zone Cartographic Map</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0b0f17;
+      --content: #111827;
+      --card: #0f172a;
+      --border: rgba(148, 163, 184, 0.24);
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #dc2626;
+      --primary-foreground: #ffffff;
+      --accent: #1e293b;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    #map-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #map-canvas:active {
+      cursor: grabbing;
+    }
+    .glass-panel {
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="bg-[#0b0f17] text-[var(--foreground)] antialiased select-none">
+  <div class="relative w-screen h-screen overflow-hidden">
+    <!-- Full-bleed Cartographic Canvas -->
+    <canvas id="map-canvas"></canvas>
+
+    <!-- Top-Left Floating Map Header & Filter Bar -->
+    <div class="absolute top-3.5 left-3.5 z-20 flex flex-col gap-2 max-w-[calc(100vw-28px)] sm:max-w-md pointer-events-auto">
+      <div class="glass-panel bg-[var(--card)]/90 border border-[var(--border)] rounded-xl px-3.5 py-2.5 shadow-xl flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-red-600/20 border border-red-500/50 flex items-center justify-center font-mono font-bold text-red-400 text-xs shrink-0">
+          N109
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm font-bold tracking-tight truncate">N109区 城市地图</h1>
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-red-500/15 text-red-400 border border-red-500/30 shrink-0">NO-HUNT ZONE</span>
+          </div>
+          <p class="text-[11px] text-[var(--muted-foreground)] truncate">临空市郊外 · 永夜区 · 点击地标查看 Wiki 详情</p>
+        </div>
+      </div>
+
+      <!-- Quick Layer / Category Filters -->
+      <div class="flex flex-wrap gap-1.5" id="filter-bar">
+        <button data-filter="all" class="filter-btn glass-panel px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] border border-[var(--primary)] shadow-md transition">
+          全部 (17)
+        </button>
+        <button data-filter="core" class="filter-btn glass-panel px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--card)]/85 text-[var(--foreground)] border border-[var(--border)] hover:border-amber-400/60 shadow-md transition">
+          中心城区
+        </button>
+        <button data-filter="charon" class="filter-btn glass-panel px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--card)]/85 text-[var(--foreground)] border border-[var(--border)] hover:border-cyan-400/60 shadow-md transition">
+          卡戎西南区
+        </button>
+        <button data-filter="onychinus" class="filter-btn glass-panel px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--card)]/85 text-[var(--foreground)] border border-[var(--border)] hover:border-red-400/60 shadow-md transition">
+          暗点势力
+        </button>
+        <button data-filter="canon" class="filter-btn glass-panel px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--card)]/85 text-[var(--foreground)] border border-[var(--border)] hover:border-emerald-400/60 shadow-md transition">
+          仅Wiki实锤方位
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Floating POI Inspector Card -->
+    <aside id="poi-panel" class="absolute top-3.5 right-3.5 z-20 w-80 max-w-[calc(100vw-28px)] max-h-[calc(100vh-90px)] glass-panel bg-[var(--card)]/92 border border-[var(--border)] rounded-xl shadow-2xl flex flex-col overflow-hidden transition-all duration-200">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span id="detail-badge" class="text-[11px] px-2 py-0.5 rounded-full font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              ✓ Wiki 明确方位
+            </span>
+            <span id="detail-sector" class="text-[10px] font-mono text-[var(--muted-foreground)]">CENTRAL</span>
+          </div>
+          <h2 id="detail-title" class="text-base font-bold mt-1.5 truncate">索隆酒店</h2>
+          <p id="detail-en" class="text-xs font-mono text-[var(--muted-foreground)] truncate">Solon Hotel</p>
+        </div>
+        <button id="close-panel" class="p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] text-xs" title="收起面板">✕</button>
+      </div>
+
+      <div class="p-4 space-y-3 overflow-y-auto custom-scroll text-xs">
+        <div>
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">地理位置与考据</div>
+          <p id="detail-spatial" class="leading-relaxed bg-[var(--content)]/80 border border-[var(--border)] rounded-lg p-2.5"></p>
+        </div>
+        <div>
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">建筑与场景细节</div>
+          <ul id="detail-layout" class="space-y-1 list-disc pl-4 leading-relaxed"></ul>
+        </div>
+        <div>
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-[var(--muted-foreground)] mb-1">背景简介</div>
+          <p id="detail-desc" class="leading-relaxed text-[var(--muted-foreground)]"></p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Re-open Inspector Pill (hidden when panel is open) -->
+    <button id="open-panel" class="hidden absolute top-3.5 right-3.5 z-20 glass-panel bg-[var(--card)]/90 border border-[var(--border)] rounded-lg px-3 py-1.5 text-xs font-medium shadow-lg hover:bg-[var(--accent)]">
+      展开地点详情
+    </button>
+
+    <!-- Bottom-Left Floating Map Legend & Scale Bar -->
+    <div class="absolute bottom-3.5 left-3.5 z-20 glass-panel bg-[var(--card)]/88 border border-[var(--border)] rounded-xl px-3.5 py-2.5 shadow-xl text-[11px] flex flex-wrap items-center gap-x-4 gap-y-1.5 max-w-[calc(100vw-180px)]">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/30"></span>
+        <span>中心地标</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 ring-2 ring-cyan-400/30"></span>
+        <span>卡戎西南区</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-red-500/30"></span>
+        <span>暗点势力</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-slate-300 ring-2 ring-slate-300/30"></span>
+        <span>商业/场馆</span>
+      </div>
+      <div class="hidden sm:flex items-center gap-2 pl-2 border-l border-[var(--border)] text-[var(--muted-foreground)] font-mono">
+        <span class="inline-block w-12 h-1.5 border-b-2 border-l-2 border-r-2 border-slate-400"></span>
+        <span id="scale-readout">500 m</span>
+      </div>
+    </div>
+
+    <!-- Bottom-Right Floating Zoom / Compass / Export Controls -->
+    <div class="absolute bottom-3.5 right-3.5 z-20 flex items-center gap-2">
+      <!-- Mini Compass -->
+      <div class="glass-panel bg-[var(--card)]/90 border border-[var(--border)] rounded-xl w-10 h-10 flex items-center justify-center shadow-lg" title="上北下南">
+        <svg viewBox="0 0 36 36" class="w-7 h-7">
+          <polygon points="18,4 22,18 18,15 14,18" fill="#ef4444" />
+          <polygon points="18,32 22,18 18,21 14,18" fill="#64748b" />
+          <text x="18" y="10" text-anchor="middle" fill="#f8fafc" font-size="6.5" font-weight="700" dy="-6">N</text>
+        </svg>
+      </div>
+      <!-- Zoom Buttons -->
+      <div class="glass-panel bg-[var(--card)]/90 border border-[var(--border)] rounded-xl p-1 shadow-lg flex items-center gap-1 text-xs">
+        <button id="zoom-out" class="w-7 h-7 rounded-lg hover:bg-[var(--content)] font-mono text-sm" title="缩小">−</button>
+        <button id="zoom-reset" class="px-2 h-7 rounded-lg hover:bg-[var(--content)] font-mono text-[11px] text-[var(--muted-foreground)]" title="重置视角">100%</button>
+        <button id="zoom-in" class="w-7 h-7 rounded-lg hover:bg-[var(--content)] font-mono text-sm" title="放大">+</button>
+        <div class="w-px h-4 bg-[var(--border)] mx-0.5"></div>
+        <button id="export-png" class="px-2.5 h-7 rounded-lg bg-red-600/90 hover:bg-red-500 text-white font-medium text-[11px] transition" title="导出高清 PNG 地图">
+          导出 PNG
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== WORLD COORDINATE SYSTEM (1800 x 1200) ====================
+    const WORLD_W = 1800;
+    const WORLD_H = 1200;
+
+    // Deterministic PRNG for procedural city blocks & building footprints
+    function mulberry32(seed) {
+      return function () {
+        let t = (seed += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // ==================== WIKI POI DATA (17 LOCATIONS) ====================
+    const POIS = [
+      {
+        id: 'solon-hotel',
+        title: '索隆酒店',
+        en: 'Solon Hotel',
+        x: 910, y: 585,
+        category: 'core',
+        color: '#f59e0b',
+        sector: 'CENTRAL HEART',
+        canon: true,
+        priority: 1,
+        spatial: 'Wiki 明确记载位于“N109 区正中心 (at the heart of the N109 Zone)”。地图中作为整个城市环岛与主干道交汇的核心地标。',
+        layout: [
+          '内部装潢华丽，遍布金色装饰；入口立有“Myriad of Nights”活动牌。',
+          '拥有大型宴会厅（原配现场乐队，后被秦彻炸毁）与挂有《In Expectation》画作的房间。',
+          '搭乘近乎全透明电梯直达雾气天台，残留废弃金属与装置——灾变前曾是 EVER 实验基地。'
+        ],
+        desc: 'N109 区核心地带的豪华酒店，举办地下宴会与芯核拍卖会。'
+      },
+      {
+        id: 'onychinus-base',
+        title: '暗点基地',
+        en: 'Onychinus Base',
+        x: 425, y: 245,
+        category: 'onychinus',
+        color: '#ef4444',
+        sector: 'NORTHWEST RIDGE',
+        canon: true,
+        priority: 1,
+        spatial: 'Wiki 明确说明暗点基地与“老大客厅”不是同一处地点。地图中置于西北高地独立盘山防御庄园内，俯瞰城区。',
+        layout: [
+          'Part 1：基地入口、走廊、军火库、拳击馆、宝石库、餐厅。',
+          'Part 2 & 3：秦彻卧室、卧室相邻套间。',
+          'Part 4：地窖、厨房。'
+        ],
+        desc: '暗点组织 (Onychinus) 的核心大本营与秦彻的居所，防卫森严。'
+      },
+      {
+        id: 'bosss-parlor',
+        title: '老大客厅',
+        en: '"Boss\'s Parlor"',
+        x: 1375, y: 270,
+        category: 'onychinus',
+        color: '#ef4444',
+        sector: 'NORTHEAST HEIGHTS',
+        canon: true,
+        priority: 1,
+        spatial: 'Wiki 明确指出该处**不在**暗点基地内部（卢克曾提及女主是从老大客厅被带回基地的），因此在地图上独立置于东北高地。',
+        layout: [
+          '宽敞厅堂，三级台阶抬高的平台上设王座般座椅。',
+          '旁侧小桌放着酒瓶与双杯，后方有带环行星状装饰灯；铺黑白条纹大理石地板。'
+        ],
+        desc: '女主与秦彻首次一对一正面交锋的会客场所。'
+      },
+      {
+        id: 'umerta-street',
+        title: '乌梅尔塔街',
+        en: 'Umerta Street',
+        x: 710, y: 472,
+        category: 'core',
+        color: '#cbd5e1',
+        sector: 'CENTRAL ARTERIAL',
+        canon: false,
+        priority: 2,
+        spatial: 'Wiki 唯一具名收录的街道名（未注明精确走向）。地图中绘制为横贯 N109 中心城区的东西向主干道。',
+        layout: [
+          '串联奇物工坊、克里斯古董奇物店、索隆酒店中心环岛与大中心。'
+        ],
+        desc: 'N109 区最具代表性的具名商业与交通干道。'
+      },
+      {
+        id: 'odd-workshop',
+        title: '奇物工坊',
+        en: 'Odd Workshop',
+        x: 615, y: 395,
+        category: 'core',
+        color: '#94a3b8',
+        sector: 'WEST CENTRAL',
+        canon: false,
+        priority: 2,
+        spatial: '位于 N109 区内（未指明具体街道），外侧紧邻一条无灯暗巷。地图中紧贴乌梅尔塔街北侧暗巷。',
+        layout: [
+          '1F：主工坊，放有评估 Evol 共鸣链接的椅状装置及储物区。',
+          '2F：Philip 使用 Evol 稳定器的第二工作区。',
+          '室外：紧邻建筑的无照明暗巷（秦彻曾将女主留在此处）。'
+        ],
+        desc: '灾变前原为机器人公司，废弃后被 Philip 改造为流浪体与芯核研究工坊。'
+      },
+      {
+        id: 'kris-antiques',
+        title: '克里斯古董奇物店',
+        en: "Kris's Antiques & Oddities",
+        x: 820, y: 420,
+        category: 'core',
+        color: '#94a3b8',
+        sector: 'CENTRAL MARKET',
+        canon: false,
+        priority: 2,
+        spatial: 'Wiki 收录于 N109 商铺列表，未注明精确方位；概念上位于乌梅尔塔街临街商铺群。',
+        layout: ['沿街古董与奇物店铺建筑。'],
+        desc: 'N109 区内经营古董与奇异物件的特色商铺。'
+      },
+      {
+        id: 'grand-center',
+        title: '大中心',
+        en: 'Grand Center',
+        x: 1125, y: 515,
+        category: 'core',
+        color: '#94a3b8',
+        sector: 'EAST CENTRAL',
+        canon: false,
+        priority: 2,
+        spatial: 'Wiki 收录于 N109 建筑列表，未注明精确方位；概念上位于索隆酒店东侧核心商业街区。',
+        layout: ['大型综合体街区建筑，带中庭广场。'],
+        desc: 'N109 区中心城区的大型综合建筑地标。'
+      },
+      {
+        id: 'concert-hall',
+        title: '音乐厅',
+        en: 'Concert Hall',
+        x: 1380, y: 505,
+        category: 'core',
+        color: '#94a3b8',
+        sector: 'EAST DISTRICT',
+        canon: false,
+        priority: 2,
+        spatial: 'Wiki 收录于 N109 建筑列表，未注明精确方位；概念上位于城区东部文化广场。',
+        layout: ['标志性弧形穹顶演艺场馆。'],
+        desc: 'N109 区内的音乐厅场馆。'
+      },
+      {
+        id: 'elysium',
+        title: '极乐（酒吧/赌场）',
+        en: 'Elysium, the True Paradise',
+        x: 1095, y: 695,
+        category: 'core',
+        color: '#f59e0b',
+        sector: 'SOUTH CENTRAL',
+        canon: false,
+        priority: 2,
+        spatial: '位于 N109 区（未指明具体街道），每晚 10 点 (10 PM) 开门营业。概念上位于中心区南侧夜生活街区。',
+        layout: [
+          '灯光昏黄，酒桶装饰天花板，内墙布满涂鸦（含店名）。',
+          '配有扑克桌、轮盘赌桌与带服务铃的吧台。',
+          '含隐藏杂物间及相邻赌厅（传出掷骰与洗牌声）；地板下有老鼠。'
+        ],
+        desc: '由 Aislinn 经营的地下酒吧与赌场，付费可购买情报。'
+      },
+      {
+        id: 'fighting-arena',
+        title: '格斗场',
+        en: 'Fighting Arena',
+        x: 1320, y: 745,
+        category: 'core',
+        color: '#94a3b8',
+        sector: 'SOUTHEAST',
+        canon: false,
+        priority: 2,
+        spatial: 'Wiki 收录于 N109 地点列表（独立于西南区的卡戎竞技场），概念上位于城区东南部。',
+        layout: ['封闭式椭圆形地下格斗场馆。'],
+        desc: 'N109 区内的地下格斗赛事场地。'
+      },
+      {
+        id: 'west-docks',
+        title: '西区码头',
+        en: 'West District Docks',
+        x: 270, y: 800,
+        category: 'charon',
+        color: '#06b6d4',
+        sector: 'CHARON · SW',
+        canon: true,
+        priority: 1,
+        spatial: 'Wiki 明确归属西南区卡戎 (Charon)，位于卡戎最西侧深水港湾与装卸栈桥岸线。',
+        layout: ['多座伸入港湾的货运栈桥、集装箱堆场与临水仓库。'],
+        desc: '卡戎交易枢纽西侧的水运码头，黑市物资集散口岸。'
+      },
+      {
+        id: 'charon-west',
+        title: '卡戎西区',
+        en: 'Charon West',
+        x: 455, y: 735,
+        category: 'charon',
+        color: '#06b6d4',
+        sector: 'CHARON · SW',
+        canon: true,
+        priority: 2,
+        spatial: 'Wiki 明确列为西南区卡戎 (Charon) 的西部片区，紧邻西区码头。',
+        layout: ['密集的巷弄市集、仓储街区与运河桥梁。'],
+        desc: 'N109 区最大交易枢纽“卡戎”的西部分区。'
+      },
+      {
+        id: 'charon-east',
+        title: '卡戎东区',
+        en: 'Charon East',
+        x: 725, y: 745,
+        category: 'charon',
+        color: '#06b6d4',
+        sector: 'CHARON · SW',
+        canon: true,
+        priority: 2,
+        spatial: 'Wiki 明确列为西南区卡戎 (Charon) 的东部片区，跨过运河衔接中心城区。',
+        layout: ['卡戎东侧交易集市与主干道入口。'],
+        desc: '卡戎交易枢纽的东部分区，从情报到奇珍异宝皆可交易。'
+      },
+      {
+        id: 'charon-arena',
+        title: '卡戎竞技场',
+        en: 'Charon Arena',
+        x: 560, y: 875,
+        category: 'charon',
+        color: '#06b6d4',
+        sector: 'CHARON · SW',
+        canon: true,
+        priority: 1,
+        spatial: 'Wiki 明确归属西南区卡戎，且明确与“午夜·极速老爷车行”相邻。',
+        layout: ['卡戎腹地大型椭圆形竞技场建筑与外围广场。'],
+        desc: '卡戎区的核心竞技与活动地标。'
+      },
+      {
+        id: 'midnight-cars',
+        title: '午夜·极速老爷车行',
+        en: 'Midnight - Velocity Vintage Cars',
+        x: 725, y: 900,
+        category: 'charon',
+        color: '#a855f7',
+        sector: 'CHARON · SW',
+        canon: true,
+        priority: 1,
+        spatial: 'Wiki 明确记载位于卡戎区内，且“紧邻卡戎竞技场 (near the Charon Arena)”。',
+        layout: [
+          '入口有布满弹孔的沙漠公路主题背景墙。',
+          '室内有两盏复古街灯、装饰吧台、木箱储物柜。',
+          '停放如迷宫般的复古老爷车阵列（含 Sylvernos 与 Phantom Zero）。'
+        ],
+        desc: '卡戎区老爷车维修与收藏行，Wiki 标注店主疑似为秦彻 (Sylus?)。'
+      },
+      {
+        id: 'abandoned-factory',
+        title: '废弃工厂',
+        en: '"Abandoned Factory"',
+        x: 385, y: 1005,
+        category: 'charon',
+        color: '#06b6d4',
+        sector: 'CHARON · SW',
+        canon: true,
+        priority: 2,
+        spatial: 'Wiki 明确归属于西南区卡戎 (Charon) 子地点列表，位于西南工业与货运铁路尽头。',
+        layout: ['大型锯齿屋顶废弃厂房、储罐与断头货运铁轨。'],
+        desc: '卡戎西南角的废弃工业厂区。'
+      },
+      {
+        id: 'gaia-research',
+        title: '盖亚研究中心',
+        en: 'Gaia Research Center',
+        x: 655, y: 1045,
+        category: 'charon',
+        color: '#06b6d4',
+        sector: 'CHARON · SW',
+        canon: true,
+        priority: 2,
+        spatial: 'Wiki 明确归属于西南区卡戎 (Charon) 子地点列表，位于卡戎南部滨水科研园区。',
+        layout: ['几何对称式多翼科研建筑群与围合院落。'],
+        desc: '位于卡戎区内的研究机构设施。'
+      }
+    ];
+
+    // ==================== PROCEDURAL URBAN FABRIC GENERATION ====================
+    const rng = mulberry32(1092026);
+    const cityBuildings = [];
+
+    // Helper: check if point is inside water (west harbor + southwest canal)
+    function isWater(x, y) {
+      // Main western bay / river
+      const coastX = 205 + Math.sin(y * 0.0065) * 45 + (y > 650 ? (y - 650) * 0.12 : 0) - (y < 420 ? (420 - y) * 0.25 : 0);
+      if (x < coastX) return true;
+      // Southern sea edge
+      const southY = 1135 + Math.sin(x * 0.005) * 28 - (x < 600 ? (600 - x) * 0.06 : 0);
+      if (y > southY) return true;
+      // Canal separating Charon from Central N109
+      // Curve from (240, 635) -> (580, 640) -> (820, 760) -> (870, 1140)
+      const canalDist = distToPolyline(x, y, [
+        [180, 625], [460, 625], [760, 655], [845, 800], [875, 1150]
+      ]);
+      if (canalDist < 20) return true;
+      return false;
+    }
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len2 = dx * dx + dy * dy;
+      if (len2 === 0) return Math.hypot(px - x1, py - y1);
+      let t = ((px - x1) * dx + (py - y1) * dy) / len2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function distToPolyline(px, py, pts) {
+      let minD = Infinity;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = distToSegment(px, py, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+        if (d < minD) minD = d;
+      }
+      return minD;
+    }
+
+    // Major roads polylines (for clearing buildings & rendering)
+    const ROADS = {
+      expressway: [
+        // Highway from Linkon City (NE) curving around North & East
+        [[1120, -20], [1095, 120], [1045, 235], [1025, 360], [1015, 585], [1035, 810], [1165, 960], [1480, 1020], [1820, 1005]],
+        // Westbound bypass from interchange
+        [[1045, 235], [840, 290], [640, 335], [440, 415], [320, 520], [270, 680]]
+      ],
+      arterials: [
+        // Umerta Street (Main E-W avenue through Central N109)
+        [[255, 485], [520, 470], [740, 468], [910, 510], [1130, 475], [1410, 460], [1660, 480]],
+        // Central North-South Boulevard through Solon Roundabout
+        [[910, 275], [910, 585], [945, 835], [965, 1100]],
+        // Charon Spine Avenue (crossing bridge from Central into Charon)
+        [[910, 585], [760, 710], [600, 775], [435, 805], [275, 805]],
+        // Charon South Loop
+        [[455, 735], [560, 875], [725, 900], [655, 1045], [385, 1005], [315, 875]],
+        // Northeast Hillside Road to Boss's Parlor
+        [[1095, 120], [1235, 195], [1375, 270], [1490, 360], [1410, 460]],
+        // Northwest Hillside Road to Onychinus Base
+        [[640, 335], [535, 285], [425, 245], [300, 280], [320, 520]],
+        // South Central & Fighting Arena Avenue
+        [[910, 585], [1095, 695], [1320, 745], [1540, 710]]
+      ],
+      secondary: [
+        // Central grid streets
+        [[520, 365], [520, 595]],
+        [[650, 345], [650, 610]],
+        [[780, 315], [780, 635]],
+        [[1130, 360], [1130, 820]],
+        [[1265, 355], [1265, 845]],
+        [[1470, 460], [1470, 865]],
+        [[460, 560], [835, 585]],
+        [[1015, 635], [1510, 620]],
+        [[1030, 780], [1475, 825]],
+        // Odd Workshop unlit alley
+        [[590, 375], [590, 468]],
+        // Charon internal grid
+        [[365, 680], [365, 975]],
+        [[495, 660], [495, 985]],
+        [[645, 670], [645, 995]],
+        [[770, 740], [770, 1040]],
+        [[300, 710], [760, 710]],
+        [[310, 870], [785, 875]],
+        [[340, 955], [755, 965]]
+      ],
+      rail: [
+        // Industrial freight rail into Charon Abandoned Factory & West Docks
+        [[255, 825], [320, 945], [385, 1015], [510, 1085], [740, 1110]]
+      ]
+    };
+
+    function nearRoad(x, y, pad = 16) {
+      for (const line of ROADS.expressway) {
+        if (distToPolyline(x, y, line) < pad + 12) return true;
+      }
+      for (const line of ROADS.arterials) {
+        if (distToPolyline(x, y, line) < pad + 6) return true;
+      }
+      for (const line of ROADS.secondary) {
+        if (distToPolyline(x, y, line) < pad) return true;
+      }
+      // Solon Roundabout clear zone
+      if (Math.hypot(x - 910, y - 585) < 62) return true;
+      return false;
+    }
+
+    function nearPOI(x, y) {
+      for (const p of POIS) {
+        const r = p.id === 'onychinus-base' ? 70 : (p.id === 'solon-hotel' ? 68 : 42);
+        if (Math.hypot(x - p.x, y - p.y) < r) return true;
+      }
+      return false;
+    }
+
+    // Generate dense, realistic city building footprints across neighborhoods
+    const zones = [
+      // Central N109 dense urban core
+      { x0: 360, x1: 1550, y0: 350, y1: 605, stepX: 34, stepY: 28, density: 0.78, style: 'urban' },
+      // South-Central & East nightlife / arena blocks
+      { x0: 930, x1: 1560, y0: 610, y1: 910, stepX: 38, stepY: 32, density: 0.70, style: 'urban' },
+      // Charon Southwest dense market & industrial blocks
+      { x0: 270, x1: 810, y0: 660, y1: 1075, stepX: 34, stepY: 30, density: 0.74, style: 'charon' },
+      // Sparse northern foothills estates
+      { x0: 320, x1: 1520, y0: 140, y1: 340, stepX: 52, stepY: 44, density: 0.28, style: 'hills' }
+    ];
+
+    for (const z of zones) {
+      for (let gx = z.x0; gx < z.x1; gx += z.stepX) {
+        for (let gy = z.y0; gy < z.y1; gy += z.stepY) {
+          if (rng() > z.density) continue;
+          const bx = gx + (rng() - 0.5) * 10;
+          const by = gy + (rng() - 0.5) * 10;
+          if (isWater(bx, by) || nearRoad(bx, by, 14) || nearPOI(bx, by)) continue;
+          const bw = 12 + rng() * (z.style === 'charon' ? 22 : 18);
+          const bh = 10 + rng() * (z.style === 'hills' ? 14 : 18);
+          const rot = z.style === 'charon' ? (rng() - 0.5) * 0.18 : (rng() - 0.5) * 0.08;
+          const shade = rng();
+          cityBuildings.push({ x: bx, y: by, w: bw, h: bh, rot, style: z.style, shade });
+        }
+      }
+    }
+
+    // ==================== CANVAS RENDERER & INTERACTION ====================
+    const canvas = document.getElementById('map-canvas');
+    const ctx = canvas.getContext('2d');
+
+    let view = {
+      x: 0,
+      y: 0,
+      scale: 0.78
+    };
+    let selectedId = 'solon-hotel';
+    let hoveredId = null;
+    let activeFilter = 'all';
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function fitView() {
+      const rect = canvas.getBoundingClientRect();
+      const s = Math.min(rect.width / WORLD_W, rect.height / WORLD_H) * 1.08;
+      view.scale = Math.max(0.48, Math.min(1.15, s));
+      view.x = (rect.width - WORLD_W * view.scale) / 2;
+      view.y = (rect.height - WORLD_H * view.scale) / 2;
+      updateScaleUI();
+      draw();
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        x: (sx - view.x) / view.scale,
+        y: (sy - view.y) / view.scale
+      };
+    }
+
+    function worldToScreen(wx, wy) {
+      return {
+        x: wx * view.scale + view.x,
+        y: wy * view.scale + view.y
+      };
+    }
+
+    function drawPolyline(c, pts) {
+      c.beginPath();
+      c.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) {
+        c.lineTo(pts[i][0], pts[i][1]);
+      }
+      c.stroke();
+    }
+
+    function drawMapWorld(c) {
+      // 1. Base Landmass (Eternal Night Dark Cartography)
+      c.fillStyle = '#0d131d';
+      c.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      // Subtle Urban Zone Tints (District Shading)
+      // Charon SW District Tint
+      c.save();
+      c.beginPath();
+      c.moveTo(190, 625);
+      c.lineTo(460, 625);
+      c.lineTo(760, 655);
+      c.lineTo(845, 800);
+      c.lineTo(875, 1140);
+      c.lineTo(180, 1140);
+      c.closePath();
+      c.fillStyle = 'rgba(8, 145, 178, 0.075)';
+      c.fill();
+      c.restore();
+
+      // Northern Foothills / Ridge Tint
+      c.save();
+      const hillGrad = c.createLinearGradient(0, 0, 0, 360);
+      hillGrad.addColorStop(0, 'rgba(30, 41, 59, 0.42)');
+      hillGrad.addColorStop(1, 'rgba(13, 19, 29, 0)');
+      c.fillStyle = hillGrad;
+      c.fillRect(0, 0, WORLD_W, 360);
+      c.restore();
+
+      // 2. Topographic Contour Lines (North Ridge, NW Onychinus Hills, NE Parlor Hills, East Hills)
+      c.save();
+      c.strokeStyle = 'rgba(148, 163, 184, 0.10)';
+      c.lineWidth = 1.1;
+      const hills = [
+        { cx: 425, cy: 210, rx: 240, ry: 120, rings: 5 },
+        { cx: 1380, cy: 230, rx: 230, ry: 115, rings: 5 },
+        { cx: 880, cy: 90, rx: 280, ry: 95, rings: 4 },
+        { cx: 1680, cy: 760, rx: 160, ry: 220, rings: 4 }
+      ];
+      for (const h of hills) {
+        for (let r = 1; r <= h.rings; r++) {
+          const f = r / h.rings;
+          c.beginPath();
+          for (let a = 0; a <= Math.PI * 2 + 0.1; a += 0.2) {
+            const wobble = 1 + Math.sin(a * 3 + r) * 0.08 + Math.cos(a * 5) * 0.04;
+            const px = h.cx + Math.cos(a) * h.rx * f * wobble;
+            const py = h.cy + Math.sin(a) * h.ry * f * wobble;
+            if (a === 0) c.moveTo(px, py);
+            else c.lineTo(px, py);
+          }
+          c.closePath();
+          c.stroke();
+        }
+      }
+      c.restore();
+
+      // 3. Water Bodies: West Harbor, Southern Bay & Charon Canal
+      c.save();
+      // Main West Harbor & South Coast
+      c.beginPath();
+      c.moveTo(0, 0);
+      for (let y = 0; y <= WORLD_H; y += 20) {
+        const cx = 205 + Math.sin(y * 0.0065) * 45 + (y > 650 ? (y - 650) * 0.12 : 0) - (y < 420 ? (420 - y) * 0.25 : 0);
+        c.lineTo(cx, y);
+      }
+      c.lineTo(0, WORLD_H);
+      c.closePath();
+      c.fillStyle = '#071a2b';
+      c.fill();
+      c.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      c.lineWidth = 2;
+      c.stroke();
+
+      // Southern Bay
+      c.beginPath();
+      c.moveTo(0, WORLD_H);
+      for (let x = 0; x <= WORLD_W; x += 25) {
+        const cy = 1135 + Math.sin(x * 0.005) * 28 - (x < 600 ? (600 - x) * 0.06 : 0);
+        c.lineTo(x, cy);
+      }
+      c.lineTo(WORLD_W, WORLD_H);
+      c.closePath();
+      c.fillStyle = '#071a2b';
+      c.fill();
+      c.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+      c.lineWidth = 1.8;
+      c.stroke();
+
+      // Charon Canal Waterway
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.strokeStyle = '#071a2b';
+      c.lineWidth = 34;
+      drawPolyline(c, [[180, 625], [460, 625], [760, 655], [845, 800], [875, 1150]]);
+      c.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+      c.lineWidth = 36;
+      c.globalCompositeOperation = 'destination-over';
+      c.restore();
+
+      // Canal bank edges
+      c.save();
+      c.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+      c.lineWidth = 1.2;
+      c.setLineDash([6, 4]);
+      drawPolyline(c, [[190, 625], [460, 625], [760, 655], [845, 800], [875, 1135]]);
+      c.restore();
+
+      // West District Docks Piers protruding into West Harbor
+      c.save();
+      c.fillStyle = '#1e293b';
+      c.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      c.lineWidth = 1.2;
+      const piers = [
+        [155, 745, 95, 14],
+        [145, 780, 105, 16],
+        [152, 818, 98, 14],
+        [162, 855, 88, 14]
+      ];
+      for (const [px, py, pw, ph] of piers) {
+        c.fillRect(px, py, pw, ph);
+        c.strokeRect(px, py, pw, ph);
+      }
+      c.restore();
+
+      // 4. Dense Procedural City Building Footprints
+      c.save();
+      for (const b of cityBuildings) {
+        c.save();
+        c.translate(b.x, b.y);
+        c.rotate(b.rot);
+        if (b.style === 'charon') {
+          c.fillStyle = b.shade > 0.5 ? '#162534' : '#13202d';
+          c.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+        } else if (b.style === 'hills') {
+          c.fillStyle = '#182130';
+          c.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        } else {
+          c.fillStyle = b.shade > 0.5 ? '#192231' : '#141c29';
+          c.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        }
+        c.lineWidth = 0.8;
+        c.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        c.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        c.restore();
+      }
+      c.restore();
+
+      // 5. Landmark Architectural Footprints (Embedded in the city!)
+      c.save();
+      // Solon Hotel (Octagonal Grand Tower + Plaza)
+      c.fillStyle = 'rgba(245, 158, 11, 0.14)';
+      c.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + Math.PI / 8;
+        const r = 34;
+        const px = 910 + Math.cos(a) * r;
+        const py = 585 + Math.sin(a) * r;
+        if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      // Onychinus Base (Fortified Multi-Wing Estate Compound)
+      c.fillStyle = 'rgba(220, 38, 38, 0.14)';
+      c.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.roundRect(370, 205, 110, 75, 6);
+      c.fill();
+      c.stroke();
+      // Outer compound perimeter wall
+      c.setLineDash([5, 4]);
+      c.beginPath();
+      c.roundRect(352, 188, 146, 110, 12);
+      c.stroke();
+      c.setLineDash([]);
+
+      // Boss's Parlor (Standalone Hall on NE Heights)
+      c.fillStyle = 'rgba(220, 38, 38, 0.14)';
+      c.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+      c.beginPath();
+      c.roundRect(1338, 242, 74, 54, 6);
+      c.fill();
+      c.stroke();
+
+      // Charon Arena (Oval Stadium Footprint)
+      c.fillStyle = 'rgba(6, 182, 212, 0.16)';
+      c.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+      c.beginPath();
+      c.ellipse(560, 875, 44, 28, -0.15, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.beginPath();
+      c.ellipse(560, 875, 28, 16, -0.15, 0, Math.PI * 2);
+      c.stroke();
+
+      // Fighting Arena (SE Oval Stadium Footprint)
+      c.fillStyle = 'rgba(148, 163, 184, 0.16)';
+      c.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+      c.beginPath();
+      c.ellipse(1320, 745, 42, 28, 0.2, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+
+      // Gaia Research Center (H-Shaped Campus)
+      c.fillStyle = 'rgba(6, 182, 212, 0.15)';
+      c.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+      c.fillRect(615, 1022, 26, 48);
+      c.fillRect(668, 1022, 26, 48);
+      c.fillRect(641, 1038, 27, 16);
+      c.strokeRect(615, 1022, 26, 48);
+      c.strokeRect(668, 1022, 26, 48);
+
+      // Abandoned Factory (Industrial Sheds)
+      c.fillStyle = 'rgba(100, 116, 139, 0.22)';
+      c.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      c.fillRect(345, 982, 78, 44);
+      c.strokeRect(345, 982, 78, 44);
+      c.restore();
+
+      // 6. Freight Rail Line (Charon Industrial)
+      c.save();
+      c.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      c.lineWidth = 3;
+      drawPolyline(c, ROADS.rail[0]);
+      c.strokeStyle = '#0d131d';
+      c.lineWidth = 1.6;
+      c.setLineDash([5, 5]);
+      drawPolyline(c, ROADS.rail[0]);
+      c.restore();
+
+      // 7. Multi-Tier Road Network (Cased Roads like Real Maps!)
+      c.save();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+
+      // Tier 3: Secondary Streets
+      c.strokeStyle = '#1e293b';
+      c.lineWidth = 7;
+      ROADS.secondary.forEach(r => drawPolyline(c, r));
+      c.strokeStyle = '#293548';
+      c.lineWidth = 4.5;
+      ROADS.secondary.forEach(r => drawPolyline(c, r));
+
+      // Tier 2: Arterial Avenues (Umerta St, Charon Spine, etc.)
+      c.strokeStyle = '#0f172a';
+      c.lineWidth = 14;
+      ROADS.arterials.forEach(r => drawPolyline(c, r));
+      c.strokeStyle = '#334155';
+      c.lineWidth = 10;
+      ROADS.arterials.forEach(r => drawPolyline(c, r));
+      // Subtle center dashes on arterials
+      c.strokeStyle = 'rgba(203, 213, 225, 0.24)';
+      c.lineWidth = 1;
+      c.setLineDash([8, 8]);
+      ROADS.arterials.forEach(r => drawPolyline(c, r));
+      c.setLineDash([]);
+
+      // Solon Hotel Central Roundabout
+      c.beginPath();
+      c.arc(910, 585, 54, 0, Math.PI * 2);
+      c.strokeStyle = '#0f172a';
+      c.lineWidth = 15;
+      c.stroke();
+      c.strokeStyle = '#3b4a62';
+      c.lineWidth = 10.5;
+      c.stroke();
+
+      // Tier 1: Expressway / Ring Highway (Linkon City Link)
+      c.strokeStyle = '#090d14';
+      c.lineWidth = 20;
+      ROADS.expressway.forEach(r => drawPolyline(c, r));
+      c.strokeStyle = '#475569';
+      c.lineWidth = 14;
+      ROADS.expressway.forEach(r => drawPolyline(c, r));
+      c.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+      c.lineWidth = 1.4;
+      c.setLineDash([12, 10]);
+      ROADS.expressway.forEach(r => drawPolyline(c, r));
+      c.setLineDash([]);
+      c.restore();
+
+      // 8. Cartographic District Watermarks & Street Labels
+      c.save();
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+
+      // District Watermarks
+      c.font = '700 28px ui-sans-serif, system-ui, sans-serif';
+      c.fillStyle = 'rgba(34, 211, 238, 0.16)';
+      c.fillText('C H A R O N · 卡 戎', 540, 815);
+
+      c.font = '700 24px ui-sans-serif, system-ui, sans-serif';
+      c.fillStyle = 'rgba(248, 250, 252, 0.10)';
+      c.fillText('CENTRAL N109 · 中心城区', 1140, 415);
+
+      c.font = '700 20px ui-sans-serif, system-ui, sans-serif';
+      c.fillStyle = 'rgba(239, 68, 68, 0.14)';
+      c.fillText('NORTH RIDGE · 暗点北麓', 435, 155);
+
+      c.font = '600 16px ui-monospace, monospace';
+      c.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      c.save();
+      c.translate(92, 650);
+      c.rotate(-Math.PI / 2);
+      c.fillText('WEST HARBOR · 西港水域', 0, 0);
+      c.restore();
+
+      // Road Shield / Highway Direction Tag (Linkon City)
+      c.save();
+      c.fillStyle = '#0f172a';
+      c.strokeStyle = '#f59e0b';
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.roundRect(1015, 22, 195, 28, 6);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#fde68a';
+      c.font = '600 12px ui-sans-serif, system-ui, sans-serif';
+      c.fillText('↑ 通往临空市 LINKON CITY', 1112, 36);
+      c.restore();
+
+      // Street Name Labels along roads
+      c.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+      c.fillStyle = 'rgba(226, 232, 240, 0.72)';
+      c.fillText('乌梅尔塔街 · UMERTA ST.', 710, 456);
+      c.save();
+      c.translate(1038, 305);
+      c.rotate(-1.32);
+      c.fillStyle = 'rgba(253, 230, 138, 0.65)';
+      c.fillText('LINKON EXPWY', 0, 0);
+      c.restore();
+
+      // Subtle dashed line showing Onychinus Base != Boss's Parlor
+      if (activeFilter === 'all' || activeFilter === 'onychinus' || activeFilter === 'canon') {
+        c.save();
+        c.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+        c.lineWidth = 1.4;
+        c.setLineDash([6, 6]);
+        c.beginPath();
+        c.moveTo(480, 225);
+        c.quadraticCurveTo(900, 115, 1325, 248);
+        c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = 'rgba(127, 29, 29, 0.82)';
+        c.beginPath();
+        c.roundRect(805, 152, 192, 22, 11);
+        c.fill();
+        c.fillStyle = '#fecaca';
+        c.font = '600 10.5px ui-sans-serif, system-ui, sans-serif';
+        c.fillText('Wiki 考据：老大客厅 ≠ 暗点基地', 901, 163);
+        c.restore();
+      }
+      c.restore();
+
+      // 9. POI Map Pins & Labels
+      for (const poi of POIS) {
+        const visible =
+          activeFilter === 'all' ||
+          (activeFilter === 'canon' ? poi.canon : poi.category === activeFilter);
+        const isSelected = poi.id === selectedId;
+        const isHovered = poi.id === hoveredId;
+
+        c.save();
+        c.globalAlpha = visible ? 1 : 0.16;
+
+        // Pulse ring for selected
+        if (isSelected) {
+          c.beginPath();
+          c.arc(poi.x, poi.y, 24, 0, Math.PI * 2);
+          c.fillStyle = poi.color + '28';
+          c.fill();
+          c.strokeStyle = poi.color;
+          c.lineWidth = 1.8;
+          c.stroke();
+        }
+
+        // Map Pin Drop Shadow & Marker
+        const r = isSelected || isHovered ? 11 : 8.5;
+        c.beginPath();
+        c.arc(poi.x, poi.y, r, 0, Math.PI * 2);
+        c.fillStyle = '#0b0f17';
+        c.fill();
+        c.lineWidth = isSelected ? 3 : 2.2;
+        c.strokeStyle = poi.color;
+        c.stroke();
+
+        // Inner dot (solid for canon, hollow ring for inferred)
+        c.beginPath();
+        c.arc(poi.x, poi.y, isSelected ? 4.5 : 3.5, 0, Math.PI * 2);
+        if (poi.canon) {
+          c.fillStyle = poi.color;
+          c.fill();
+        } else {
+          c.strokeStyle = '#f8fafc';
+          c.lineWidth = 1.4;
+          c.stroke();
+        }
+
+        // Crisp Pill Label below pin
+        c.font = `${isSelected ? '700' : '600'} ${isSelected ? '13px' : '12px'} ui-sans-serif, system-ui, sans-serif`;
+        const text = poi.title;
+        const tw = c.measureText(text).width;
+        const px = poi.x - tw / 2 - 8;
+        const py = poi.y + r + 5;
+        const pw = tw + 16;
+        const ph = 22;
+
+        c.fillStyle = isSelected ? 'rgba(15, 23, 42, 0.96)' : 'rgba(11, 15, 23, 0.84)';
+        c.strokeStyle = isSelected ? poi.color : 'rgba(148, 163, 184, 0.35)';
+        c.lineWidth = isSelected ? 1.5 : 1;
+        c.beginPath();
+        c.roundRect(px, py, pw, ph, 6);
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = isSelected ? '#ffffff' : '#e2e8f0';
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(text, poi.x, py + ph / 2);
+
+        // Small green canon badge dot on label corner
+        if (poi.canon) {
+          c.beginPath();
+          c.arc(px + pw - 2, py + 2, 3.2, 0, Math.PI * 2);
+          c.fillStyle = '#10b981';
+          c.fill();
+        }
+
+        c.restore();
+      }
+    }
+
+    function draw() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.save();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      ctx.fillStyle = '#071a2b';
+      ctx.fillRect(0, 0, rect.width, rect.height);
+
+      ctx.translate(view.x, view.y);
+      ctx.scale(view.scale, view.scale);
+      drawMapWorld(ctx);
+      ctx.restore();
+    }
+
+    function updateScaleUI() {
+      document.getElementById('zoom-reset').textContent = `${Math.round(view.scale * 100)}%`;
+      const meters = Math.round(400 / view.scale);
+      document.getElementById('scale-readout').textContent = meters >= 1000 ? `${(meters / 1000).toFixed(1)} km` : `${meters} m`;
+    }
+
+    function selectPOI(id, centerOnIt = false) {
+      const poi = POIS.find(p => p.id === id);
+      if (!poi) return;
+      selectedId = id;
+
+      const panel = document.getElementById('poi-panel');
+      const openBtn = document.getElementById('open-panel');
+      panel.classList.remove('hidden');
+      openBtn.classList.add('hidden');
+
+      const badge = document.getElementById('detail-badge');
+      if (poi.canon) {
+        badge.textContent = '✓ Wiki 明确方位 / 邻接';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+      } else {
+        badge.textContent = '◌ Wiki 收录（相对位置推演）';
+        badge.className = 'text-[11px] px-2 py-0.5 rounded-full font-medium bg-slate-500/15 text-[var(--muted-foreground)] border border-[var(--border)]';
+      }
+
+      document.getElementById('detail-sector').textContent = poi.sector;
+      document.getElementById('detail-title').textContent = poi.title;
+      document.getElementById('detail-en').textContent = poi.en;
+      document.getElementById('detail-spatial').textContent = poi.spatial;
+      document.getElementById('detail-desc').textContent = poi.desc;
+      document.getElementById('detail-layout').innerHTML = poi.layout.map(l => `<li>${l}</li>`).join('');
+
+      if (centerOnIt) {
+        const rect = canvas.getBoundingClientRect();
+        view.x = rect.width / 2 - poi.x * view.scale;
+        view.y = rect.height / 2 - poi.y * view.scale;
+      }
+      draw();
+    }
+
+    function hitTestPOI(sx, sy) {
+      const w = screenToWorld(sx, sy);
+      let best = null;
+      let bestDist = 28 / view.scale;
+      for (const poi of POIS) {
+        const d = Math.hypot(w.x - poi.x, w.y - poi.y);
+        if (d < bestDist) {
+          bestDist = d;
+          best = poi;
+        }
+      }
+      return best;
+    }
+
+    // ==================== POINTER & WHEEL EVENTS ====================
+    let dragging = false;
+    let moved = false;
+    let lastX = 0, lastY = 0;
+
+    canvas.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      moved = false;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      if (dragging) {
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        if (Math.hypot(dx, dy) > 2) moved = true;
+        view.x += dx;
+        view.y += dy;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        draw();
+      } else {
+        const hit = hitTestPOI(sx, sy);
+        const newHover = hit ? hit.id : null;
+        if (newHover !== hoveredId) {
+          hoveredId = newHover;
+          canvas.style.cursor = hoveredId ? 'pointer' : 'grab';
+          draw();
+        }
+      }
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      dragging = false;
+      if (!moved) {
+        const rect = canvas.getBoundingClientRect();
+        const hit = hitTestPOI(e.clientX - rect.left, e.clientY - rect.top);
+        if (hit) selectPOI(hit.id);
+      }
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const before = screenToWorld(mx, my);
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      view.scale = Math.max(0.42, Math.min(2.6, view.scale * factor));
+      view.x = mx - before.x * view.scale;
+      view.y = my - before.y * view.scale;
+      updateScaleUI();
+      draw();
+    }, { passive: false });
+
+    // ==================== CONTROLS ====================
+    function zoomBy(factor) {
+      const rect = canvas.getBoundingClientRect();
+      const cx = rect.width / 2, cy = rect.height / 2;
+      const before = screenToWorld(cx, cy);
+      view.scale = Math.max(0.42, Math.min(2.6, view.scale * factor));
+      view.x = cx - before.x * view.scale;
+      view.y = cy - before.y * view.scale;
+      updateScaleUI();
+      draw();
+    }
+
+    document.getElementById('zoom-in').addEventListener('click', () => zoomBy(1.2));
+    document.getElementById('zoom-out').addEventListener('click', () => zoomBy(0.83));
+    document.getElementById('zoom-reset').addEventListener('click', fitView);
+
+    document.getElementById('close-panel').addEventListener('click', () => {
+      document.getElementById('poi-panel').classList.add('hidden');
+      document.getElementById('open-panel').classList.remove('hidden');
+    });
+    document.getElementById('open-panel').addEventListener('click', () => {
+      document.getElementById('poi-panel').classList.remove('hidden');
+      document.getElementById('open-panel').classList.add('hidden');
+    });
+
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeFilter = btn.dataset.filter;
+        document.querySelectorAll('.filter-btn').forEach(b => {
+          const active = b.dataset.filter === activeFilter;
+          b.className = active
+            ? 'filter-btn glass-panel px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] border border-[var(--primary)] shadow-md transition'
+            : 'filter-btn glass-panel px-2.5 py-1 rounded-lg text-xs font-medium bg-[var(--card)]/85 text-[var(--foreground)] border border-[var(--border)] hover:opacity-90 shadow-md transition';
+        });
+        draw();
+      });
+    });
+
+    // High-res PNG Export (renders full 1800x1200 map at 2x resolution!)
+    document.getElementById('export-png').addEventListener('click', () => {
+      const off = document.createElement('canvas');
+      off.width = WORLD_W * 2;
+      off.height = WORLD_H * 2;
+      const octx = off.getContext('2d');
+      octx.scale(2, 2);
+      drawMapWorld(octx);
+      const link = document.createElement('a');
+      link.download = 'N109-Zone-City-Map.png';
+      link.href = off.toDataURL('image/png');
+      link.click();
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+    fitView();
+    selectPOI('solon-hotel');
+  </script>
+</body>
+</html>

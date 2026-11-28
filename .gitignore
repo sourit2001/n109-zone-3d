@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+IMG_*.JPG
+IMG_*.jpg
+IMG_*.HEIC
+IMG_*.heic

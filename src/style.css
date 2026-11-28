@@ -1,0 +1,449 @@
+:root {
+  --crimson: #ff3358;
+  --crimson-soft: rgba(255, 51, 88, 0.22);
+  --glass-bg: rgba(9, 12, 20, 0.78);
+  --glass-strong: rgba(10, 13, 23, 0.90);
+  --border-subtle: rgba(255, 255, 255, 0.13);
+  --text-main: #f8fafc;
+  --text-dim: #94a3b8;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #05070e;
+  color: var(--text-main);
+  font-family: "SF Pro Display", "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+#game-container {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  cursor: grab;
+}
+
+#game-container:active {
+  cursor: grabbing;
+}
+
+#game-container canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#ui-root {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.pins-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.spatial-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: opacity 0.2s ease;
+  will-change: transform;
+}
+
+.pin-badge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(9, 12, 21, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #f1f5f9;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
+  transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.spatial-pin:hover .pin-badge,
+.spatial-pin.active .pin-badge {
+  transform: scale(1.08) translateY(-2px);
+  background: rgba(24, 11, 19, 0.95);
+  border-color: var(--crimson);
+  color: #ffffff;
+}
+
+.pin-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.pin-stem {
+  width: 1px;
+  height: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.52), transparent);
+}
+
+.top-header {
+  position: fixed;
+  top: 18px;
+  left: 20px;
+  max-width: calc(100vw - 310px);
+  background: var(--glass-bg);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--crimson);
+  backdrop-filter: blur(12px);
+  padding: 12px 16px;
+  border-radius: 7px;
+  pointer-events: auto;
+}
+
+.brand-eyebrow {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  letter-spacing: 0.18em;
+  color: var(--crimson);
+}
+
+.brand-title {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  margin-top: 2px;
+}
+
+.gesture-hint {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin-top: 3px;
+}
+
+.header-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.pill-btn {
+  pointer-events: auto;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: #e2e8f0;
+  font-size: 11.5px;
+  padding: 4.5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.pill-btn:hover,
+.pill-btn.active {
+  background: var(--crimson-soft);
+  border-color: var(--crimson);
+  color: #ffffff;
+}
+
+/* 右上角 1:1 制图导航微缩地图 */
+.mini-map-card {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  width: 270px;
+  background: var(--glass-bg);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(12px);
+  border-radius: 7px;
+  padding: 8px;
+  pointer-events: auto;
+}
+
+.mini-map-stage {
+  position: relative;
+  width: 252px;
+  height: 168px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #071a2b;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.mini-map-stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+
+.mini-orig-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+  display: none;
+}
+
+.mini-orig-img.visible {
+  display: block;
+}
+
+.mini-map-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--text-dim);
+}
+
+/* 右下角 Wiki 考据地标详情面板 */
+.inspector-card {
+  position: fixed;
+  right: 20px;
+  bottom: 98px;
+  width: min(365px, calc(100vw - 40px));
+  background: var(--glass-strong);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(14px);
+  border-radius: 8px;
+  padding: 14px 16px;
+  pointer-events: auto;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.76);
+}
+
+.inspector-card.collapsed .inspector-body {
+  display: none;
+}
+
+.inspector-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  color: #fda4af;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.inspector-meta > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.inspector-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-top: 4px;
+}
+
+.inspector-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.inspector-en {
+  font-family: ui-monospace, monospace;
+  font-size: 10.5px;
+  color: #94a3b8;
+  margin-top: 1px;
+}
+
+.inspector-badge-row {
+  margin-top: 6px;
+}
+
+.canon-badge {
+  display: inline-block;
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+
+.canon-yes {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.canon-inferred {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.inspector-desc {
+  font-size: 12.5px;
+  line-height: 1.62;
+  color: #cbd5e1;
+  margin-top: 8px;
+}
+
+.highlight-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 3.5px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.highlight-item {
+  font-size: 11.2px;
+  color: #94a3b8;
+}
+
+.cutaway-action-btn {
+  margin-top: 11px;
+  width: 100%;
+  padding: 8.5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(90deg, #9f1239, #e11d48);
+  border: 1px solid #fb7185;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: box-shadow 0.18s ease, transform 0.15s ease;
+}
+
+.cutaway-action-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 22px rgba(244, 63, 94, 0.5);
+}
+
+/* 底部双层分区筛选与导览胶片坞 */
+.dock-wrapper {
+  position: fixed;
+  left: 20px;
+  bottom: 14px;
+  max-width: calc(100vw - 40px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.filter-bar {
+  display: flex;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.filter-chip {
+  padding: 3.5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: rgba(10, 14, 24, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #94a3b8;
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-chip:hover,
+.filter-chip.active {
+  background: rgba(225, 29, 72, 0.25);
+  border-color: var(--crimson);
+  color: #ffffff;
+}
+
+.bottom-dock {
+  background: var(--glass-strong);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(14px);
+  border-radius: 999px;
+  padding: 5px 9px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  pointer-events: auto;
+  scrollbar-width: none;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.78);
+}
+
+.bottom-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.dock-item {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5.5px 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 11.8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dock-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.dock-item:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dock-item.active {
+  background: var(--crimson-soft);
+  border-color: var(--crimson);
+  color: #ffffff;
+}
+
+@media (max-width: 860px) {
+  .mini-map-card {
+    display: none;
+  }
+  .top-header {
+    max-width: calc(100vw - 32px);
+  }
+  .inspector-card {
+    right: 16px;
+    left: 16px;
+    width: auto;
+    bottom: 102px;
+  }
+}
