@@ -14,6 +14,7 @@ import {
   worldToMap
 } from '../data/n109ShowcaseData';
 import { ProceduralTextures } from '../graphics/ProceduralTextures';
+import { SkyVisibilityMap } from '../graphics/SkyVisibilityMap';
 import {
   enhanceMaterialWithRainPuddles,
   WetGroundUniforms
@@ -256,11 +257,24 @@ export class InfrastructureBuilder {
   private headlightPoolInst!: THREE.InstancedMesh;
   private taillightInst!: THREE.InstancedMesh;
   private readonly vehicleCount = 88;
-  private wetUniforms: WetGroundUniforms = {
-    uTime: { value: 0 },
-    uWetness: { value: 0.88 },
-    uRain: { value: 0.72 }
-  };
+  private wetUniforms!: WetGroundUniforms;
+  private railCurve?: THREE.CatmullRomCurve3;
+  private trainCars: Array<{ mesh: THREE.Group; offset: number }> = [];
+  private walkers: Array<{
+    x0: number;
+    z0: number;
+    x1: number;
+    z1: number;
+    speed: number;
+    phase: number;
+    hasUmbrella: boolean;
+    hScale: number;
+  }> = [];
+  private pedTorsoInst?: THREE.InstancedMesh;
+  private pedHeadInst?: THREE.InstancedMesh;
+  private pedLegLInst?: THREE.InstancedMesh;
+  private pedLegRInst?: THREE.InstancedMesh;
+  private pedUmbrellaInst?: THREE.InstancedMesh;
   private rainLines?: THREE.LineSegments;
   private rainMat?: THREE.ShaderMaterial;
   private steamPlumes: Array<{ mesh: THREE.Mesh; baseY: number; phase: number; speed: number }> = [];
@@ -272,9 +286,17 @@ export class InfrastructureBuilder {
 
   constructor(
     private parentGroup: THREE.Group,
-    private textures: ProceduralTextures
+    private textures: ProceduralTextures,
+    private skyVis: SkyVisibilityMap
   ) {
     this.parentGroup.add(this.infraGroup);
+    this.wetUniforms = {
+      uTime: { value: 0 },
+      uWetness: { value: 0.88 },
+      uRain: { value: 0.72 },
+      uSkyVisTex: { value: this.skyVis.texture },
+      uSkyVisBounds: { value: this.skyVis.bounds }
+    };
   }
 
   public buildAll(): void {
@@ -286,6 +308,7 @@ export class InfrastructureBuilder {
     this.buildWaterfrontPromenadeLightsAndBoats();
     this.buildInstancedTrafficSystem();
     this.buildStreetLifeAndRainAtmosphere();
+    this.buildFreightTrainAndPedestrians();
   }
 
   /**
@@ -854,6 +877,7 @@ export class InfrastructureBuilder {
       return new THREE.Vector3(wx, 0.92, wz);
     });
     const railCurve = new THREE.CatmullRomCurve3(railPts);
+    this.railCurve = railCurve;
     const railLen = railCurve.getLength();
     const sleeperCount = Math.floor(railLen / 1.4);
     const sleeperMat = new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.88 });
@@ -1468,8 +1492,245 @@ export class InfrastructureBuilder {
     this.infraGroup.add(this.rainLines);
   }
 
+  /**
+   * 7. 借鉴 `Blue Hour` 都市生态：
+   *    - 沿卡戎西南货运铁轨往返驶过的 5 节午夜灯光货运列车
+   *    - 140 位持伞/冬装步行行人（基于步行路径分段往返 + 双腿摆动步态）
+   */
+  private buildFreightTrainAndPedestrians(): void {
+    // 1) 5 节午夜货运列车（西区码头 ↔ 废弃工厂 ↔ 盖亚南线）
+    if (this.railCurve) {
+      const locoMat = new THREE.MeshStandardMaterial({
+        color: '#172030',
+        metalness: 0.68,
+        roughness: 0.36
+      });
+      const cabGlowMat = new THREE.MeshBasicMaterial({ color: '#7dd3fc' });
+      const headMat = new THREE.MeshBasicMaterial({ color: '#fef3c7' });
+      const markerMat = new THREE.MeshBasicMaterial({ color: '#d97706' });
+      const freightColors = ['#1f2937', '#3b231e', '#1c2b29', '#27272a'];
+
+      for (let i = 0; i < 5; i++) {
+        const car = new THREE.Group();
+        if (i === 0) {
+          const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.2, 6.2), locoMat);
+          chassis.position.y = 1.25;
+          chassis.castShadow = true;
+          car.add(chassis);
+
+          const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.52, 1.3), cabGlowMat);
+          cabGlass.position.set(0, 1.88, 1.85);
+          car.add(cabGlass);
+
+          for (const hx of [-0.58, 0.58]) {
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.14), headMat);
+            hl.position.set(hx, 0.85, 3.12);
+            car.add(hl);
+          }
+        } else {
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(1.96, 1.92, 5.7),
+            new THREE.MeshStandardMaterial({
+              color: freightColors[(i - 1) % freightColors.length],
+              metalness: 0.42,
+              roughness: 0.62
+            })
+          );
+          box.position.y = 1.1;
+          box.castShadow = true;
+          car.add(box);
+
+          for (const sx of [-0.99, 0.99]) {
+            const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.35), markerMat);
+            reflector.position.set(sx, 0.55, 0);
+            car.add(reflector);
+          }
+        }
+        this.infraGroup.add(car);
+        this.trainCars.push({ mesh: car, offset: i * 0.048 });
+      }
+    }
+
+    // 2) 140 位沿主要街区人行道行走的冬装撑伞行人
+    const routesMap: Array<[number, number, number, number]> = [
+      [855, 560, 882, 535],
+      [938, 535, 965, 560],
+      [965, 610, 938, 635],
+      [882, 635, 855, 610],
+      [660, 466, 760, 466],
+      [660, 480, 760, 480],
+      [780, 496, 940, 496],
+      [980, 496, 1140, 496],
+      [1160, 496, 1330, 496],
+      [1352, 526, 1408, 526],
+      [1080, 534, 1155, 534],
+      [1070, 682, 1120, 712],
+      [395, 735, 455, 765],
+      [425, 632, 540, 632],
+      [645, 715, 735, 715],
+      [785, 700, 835, 735]
+    ];
+
+    const coatPalette = [
+      new THREE.Color('#1e293b'),
+      new THREE.Color('#27272a'),
+      new THREE.Color('#3b2f26'),
+      new THREE.Color('#3b1d28'),
+      new THREE.Color('#334155'),
+      new THREE.Color('#4b5563')
+    ];
+
+    const walkerCount = 140;
+    for (let i = 0; i < walkerCount; i++) {
+      const r = routesMap[i % routesMap.length];
+      const lateral = ((i % 5) - 2) * 2.2;
+      const [x0, z0] = mapToWorld(r[0], r[1] + lateral);
+      const [x1, z1] = mapToWorld(r[2], r[3] + lateral);
+      this.walkers.push({
+        x0,
+        z0,
+        x1,
+        z1,
+        speed: 0.75 + ((i * 17) % 10) * 0.06,
+        phase: (i * 0.37) % 1,
+        hasUmbrella: i % 2 === 0,
+        hScale: 0.92 + ((i * 13) % 9) * 0.018
+      });
+    }
+
+    const torsoGeo = new THREE.CylinderGeometry(0.16, 0.21, 0.78, 7);
+    const torsoMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.86 });
+    const headGeo = new THREE.SphereGeometry(0.13, 7, 6);
+    const headMat = new THREE.MeshStandardMaterial({ color: '#cdb49e', roughness: 0.78 });
+    const legGeo = new THREE.BoxGeometry(0.11, 0.70, 0.12);
+    const legMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.85 });
+    const umbGeo = new THREE.ConeGeometry(0.56, 0.22, 8);
+    const umbMat = new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      roughness: 0.32,
+      metalness: 0.15
+    });
+
+    this.pedTorsoInst = new THREE.InstancedMesh(torsoGeo, torsoMat, walkerCount);
+    this.pedHeadInst = new THREE.InstancedMesh(headGeo, headMat, walkerCount);
+    this.pedLegLInst = new THREE.InstancedMesh(legGeo, legMat, walkerCount);
+    this.pedLegRInst = new THREE.InstancedMesh(legGeo, legMat, walkerCount);
+    this.pedUmbrellaInst = new THREE.InstancedMesh(umbGeo, umbMat, walkerCount);
+
+    for (let i = 0; i < walkerCount; i++) {
+      this.pedTorsoInst.setColorAt(i, coatPalette[i % coatPalette.length]);
+    }
+    if (this.pedTorsoInst.instanceColor) {
+      this.pedTorsoInst.instanceColor.needsUpdate = true;
+    }
+
+    this.pedTorsoInst.frustumCulled = false;
+    this.pedHeadInst.frustumCulled = false;
+    this.pedLegLInst.frustumCulled = false;
+    this.pedLegRInst.frustumCulled = false;
+    this.pedUmbrellaInst.frustumCulled = false;
+
+    this.infraGroup.add(
+      this.pedTorsoInst,
+      this.pedHeadInst,
+      this.pedLegLInst,
+      this.pedLegRInst,
+      this.pedUmbrellaInst
+    );
+  }
+
   public update(dt: number, elapsed = 0, cameraPos?: THREE.Vector3): void {
     this.wetUniforms.uTime.value = elapsed;
+
+    // 1) 更新卡戎西南午夜货运列车
+    if (this.railCurve && this.trainCars.length > 0) {
+      const cycle = (elapsed * 0.022) % 2.0;
+      const forward = cycle <= 1.0;
+      const linearT = forward ? cycle : 2.0 - cycle;
+      const headU = 0.28 + linearT * 0.68;
+
+      this.trainCars.forEach((car) => {
+        const u = THREE.MathUtils.clamp(forward ? headU - car.offset : headU + car.offset, 0.02, 0.98);
+        this.railCurve!.getPointAt(u, this.tempPos);
+        this.railCurve!.getTangentAt(u, this.tempTangent).normalize();
+        const dirSign = forward ? 1 : -1;
+        car.mesh.position.set(this.tempPos.x, this.tempPos.y + 0.14, this.tempPos.z);
+        car.mesh.lookAt(
+          this.tempPos.x + this.tempTangent.x * dirSign,
+          this.tempPos.y + 0.14,
+          this.tempPos.z + this.tempTangent.z * dirSign
+        );
+      });
+    }
+
+    // 2) 更新街道步行行人姿态与雨伞
+    if (
+      this.walkers.length > 0 &&
+      this.pedTorsoInst &&
+      this.pedHeadInst &&
+      this.pedLegLInst &&
+      this.pedLegRInst &&
+      this.pedUmbrellaInst
+    ) {
+      this.dummy.rotation.order = 'YXZ';
+      for (let i = 0; i < this.walkers.length; i++) {
+        const w = this.walkers[i];
+        const segLen = Math.hypot(w.x1 - w.x0, w.z1 - w.z0) || 10;
+        const cycle = ((elapsed * w.speed) / segLen + w.phase * 2.0) % 2.0;
+        const going = cycle <= 1.0;
+        const t = going ? cycle : 2.0 - cycle;
+        const wx = THREE.MathUtils.lerp(w.x0, w.x1, t);
+        const wz = THREE.MathUtils.lerp(w.z0, w.z1, t);
+        const wy = getTerrainElevation(wx, wz);
+
+        const dirX = (going ? 1 : -1) * (w.x1 - w.x0);
+        const dirZ = (going ? 1 : -1) * (w.z1 - w.z0);
+        const yaw = Math.atan2(dirX, dirZ);
+        const stride = elapsed * w.speed * 5.2 + w.phase * 12.0;
+        const swing = Math.sin(stride) * 0.44;
+        const bob = Math.abs(Math.sin(stride)) * 0.04;
+        const sc = w.hScale;
+
+        this.dummy.position.set(wx, wy + (1.08 + bob) * sc, wz);
+        this.dummy.rotation.set(0, yaw, 0);
+        this.dummy.scale.set(sc, sc, sc);
+        this.dummy.updateMatrix();
+        this.pedTorsoInst.setMatrixAt(i, this.dummy.matrix);
+
+        this.dummy.position.set(wx, wy + (1.62 + bob) * sc, wz);
+        this.dummy.updateMatrix();
+        this.pedHeadInst.setMatrixAt(i, this.dummy.matrix);
+
+        const rx = Math.cos(yaw) * 0.085 * sc;
+        const rz = -Math.sin(yaw) * 0.085 * sc;
+
+        this.dummy.position.set(wx - rx, wy + 0.38 * sc, wz - rz);
+        this.dummy.rotation.set(swing, yaw, 0);
+        this.dummy.updateMatrix();
+        this.pedLegLInst.setMatrixAt(i, this.dummy.matrix);
+
+        this.dummy.position.set(wx + rx, wy + 0.38 * sc, wz + rz);
+        this.dummy.rotation.set(-swing, yaw, 0);
+        this.dummy.updateMatrix();
+        this.pedLegRInst.setMatrixAt(i, this.dummy.matrix);
+
+        if (w.hasUmbrella) {
+          this.dummy.position.set(wx, wy + (1.96 + bob) * sc, wz);
+          this.dummy.rotation.set(0, yaw, 0);
+          this.dummy.scale.set(sc, sc, sc);
+        } else {
+          this.dummy.scale.set(0, 0, 0);
+        }
+        this.dummy.updateMatrix();
+        this.pedUmbrellaInst.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.dummy.rotation.order = 'XYZ';
+      this.pedTorsoInst.instanceMatrix.needsUpdate = true;
+      this.pedHeadInst.instanceMatrix.needsUpdate = true;
+      this.pedLegLInst.instanceMatrix.needsUpdate = true;
+      this.pedLegRInst.instanceMatrix.needsUpdate = true;
+      this.pedUmbrellaInst.instanceMatrix.needsUpdate = true;
+    }
 
     if (this.rainMat && this.rainLines && cameraPos) {
       this.rainMat.uniforms['uTime'].value = elapsed;

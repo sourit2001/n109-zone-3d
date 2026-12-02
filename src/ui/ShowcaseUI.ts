@@ -24,6 +24,7 @@ export interface ShowcaseUICallbacks {
   onToggleAutoRotate: (enabled: boolean) => void;
   onToggleCutaway: (cutawayId: DioramaCutawayId | null) => void;
   onToggleAudio: () => boolean;
+  onCapturePhoto: () => void;
 }
 
 type FilterKey = 'all' | StopCategory;
@@ -35,6 +36,8 @@ export class ShowcaseUI {
   private autoRotate = true;
   private showPins = true;
   private inCutawayMode = false;
+  private cinemaMode = false;
+  private showCinemaGrid = false;
 
   private pinsLayerEl!: HTMLElement;
   private pinElements = new Map<string, HTMLElement>();
@@ -53,6 +56,10 @@ export class ShowcaseUI {
   private mapCanvas!: HTMLCanvasElement;
   private mapCtx!: CanvasRenderingContext2D;
   private origImgEl!: HTMLImageElement;
+  private cinemaGridEl!: HTMLElement;
+  private cinemaFlashEl!: HTMLElement;
+  private cinemaStopTagEl!: HTMLElement;
+  private cinemaGridBtnEl!: HTMLButtonElement;
 
   constructor(
     private root: HTMLElement,
@@ -76,6 +83,7 @@ export class ShowcaseUI {
           <button class="pill-btn active" id="btn-autorotate">自动环绕：开</button>
           <button class="pill-btn active" id="btn-toggle-pins">3D锚点：显</button>
           <button class="pill-btn" id="btn-audio">环境雨声：关</button>
+          <button class="pill-btn" id="btn-cinema">2.39:1 电影拍照</button>
         </div>
       </div>
 
@@ -116,6 +124,28 @@ export class ShowcaseUI {
         <div class="filter-bar" id="filter-bar"></div>
         <div class="bottom-dock" id="bottom-dock"></div>
       </div>
+
+      <div class="cinema-photo-overlay">
+        <div class="cinema-flash" id="cinema-flash"></div>
+        <div class="cinema-grid" id="cinema-grid">
+          <div class="cg-v cg-v1"></div>
+          <div class="cg-v cg-v2"></div>
+          <div class="cg-h cg-h1"></div>
+          <div class="cg-h cg-h2"></div>
+        </div>
+        <div class="cinema-bar cinema-bar-top">
+          <span>SURVEY ORDER · N109 ZONE</span>
+          <span>BLUE HOUR · 2.39:1 ANAMORPHIC</span>
+        </div>
+        <div class="cinema-bar cinema-bar-bottom">
+          <span class="cinema-title-tag" id="cinema-stop-tag">N109 全区航拍俯瞰</span>
+          <div class="cinema-actions">
+            <button class="pill-btn" id="btn-cinema-grid">三分线：关</button>
+            <button class="pill-btn active" id="btn-cinema-shutter">快门保存 PNG</button>
+            <button class="pill-btn" id="btn-cinema-exit">退出 (Esc)</button>
+          </div>
+        </div>
+      </div>
     `;
 
     this.pinsLayerEl = document.getElementById('pins-layer')!;
@@ -130,6 +160,10 @@ export class ShowcaseUI {
     this.mapCanvas = document.getElementById('mini-n109-map') as HTMLCanvasElement;
     this.mapCtx = this.mapCanvas.getContext('2d')!;
     this.origImgEl = document.getElementById('mini-orig-img') as HTMLImageElement;
+    this.cinemaGridEl = document.getElementById('cinema-grid')!;
+    this.cinemaFlashEl = document.getElementById('cinema-flash')!;
+    this.cinemaStopTagEl = document.getElementById('cinema-stop-tag')!;
+    this.cinemaGridBtnEl = document.getElementById('btn-cinema-grid') as HTMLButtonElement;
 
     // 分区筛选按钮（同步 n109_city_map.html 的四大分区）
     const filterBarEl = document.getElementById('filter-bar')!;
@@ -216,6 +250,31 @@ export class ShowcaseUI {
       btn.textContent = isPlaying ? '环境雨声：开' : '环境雨声：关';
     });
 
+    const toggleCinema = (force?: boolean) => {
+      this.cinemaMode = typeof force === 'boolean' ? force : !this.cinemaMode;
+      this.root.classList.toggle('cinema-mode', this.cinemaMode);
+      document.getElementById('btn-cinema')!.classList.toggle('active', this.cinemaMode);
+    };
+
+    document.getElementById('btn-cinema')!.addEventListener('click', () => toggleCinema());
+    document.getElementById('btn-cinema-exit')!.addEventListener('click', () => toggleCinema(false));
+    this.cinemaGridBtnEl.addEventListener('click', () => {
+      this.showCinemaGrid = !this.showCinemaGrid;
+      this.cinemaGridEl.classList.toggle('visible', this.showCinemaGrid);
+      this.cinemaGridBtnEl.classList.toggle('active', this.showCinemaGrid);
+      this.cinemaGridBtnEl.textContent = this.showCinemaGrid ? '三分线：开' : '三分线：关';
+    });
+    document.getElementById('btn-cinema-shutter')!.addEventListener('click', () => {
+      this.cinemaFlashEl.classList.remove('flashing');
+      void this.cinemaFlashEl.offsetWidth;
+      this.cinemaFlashEl.classList.add('flashing');
+      this.cb.onCapturePhoto();
+    });
+    window.addEventListener('keydown', (ev) => {
+      if (ev.key === 'c' || ev.key === 'C') toggleCinema();
+      else if (ev.key === 'Escape' && this.cinemaMode) toggleCinema(false);
+    });
+
     document.getElementById('btn-orig-map')!.addEventListener('click', (e) => {
       const btn = e.currentTarget as HTMLButtonElement;
       const vis = this.origImgEl.classList.toggle('visible');
@@ -292,6 +351,9 @@ export class ShowcaseUI {
     document.getElementById('ins-elevation')!.textContent = s.elevationTag;
     this.inspectorTitleEl.textContent = s.name;
     this.inspectorEnEl.textContent = s.enName;
+    if (this.cinemaStopTagEl) {
+      this.cinemaStopTagEl.textContent = `${s.name} · ${s.enName}`;
+    }
 
     if (s.canon) {
       this.inspectorBadgeEl.textContent = '✓ Wiki 明确方位 / 邻接考据';

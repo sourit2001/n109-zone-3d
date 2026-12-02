@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SkyVisibilityMap } from './SkyVisibilityMap';
 
 export type PhotoFacadePreset =
   | 'glass-blue'
@@ -169,6 +170,8 @@ function applyInteriorParallaxShader(
     roomWidth: number;
     roomHeight: number;
     warmBias: number;
+    skyVisTex: THREE.DataTexture;
+    skyVisBounds: THREE.Vector4;
   }
 ): void {
   mat.customProgramCacheKey = () =>
@@ -180,6 +183,8 @@ function applyInteriorParallaxShader(
     shader.uniforms['uRoomWidth'] = { value: Math.max(1.0, opts.roomWidth) };
     shader.uniforms['uRoomHeight'] = { value: opts.roomHeight };
     shader.uniforms['uWarmBias'] = { value: opts.warmBias };
+    shader.uniforms['uSkyVisTex'] = { value: opts.skyVisTex };
+    shader.uniforms['uSkyVisBounds'] = { value: opts.skyVisBounds };
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -213,6 +218,8 @@ function applyInteriorParallaxShader(
         uniform float uRoomWidth;
         uniform float uRoomHeight;
         uniform float uWarmBias;
+        uniform sampler2D uSkyVisTex;
+        uniform vec4 uSkyVisBounds;
         varying vec3 vN109WorldPos;
         varying vec3 vN109WorldNormal;
 
@@ -278,7 +285,11 @@ function applyInteriorParallaxShader(
         float floorActive = step(0.20, n109Hash21(vec2(floorId, dot(bldgId, vec2(12.7, 31.1)))));
         float roomActive = step(1.0 - uLitKeep, n109Hash21(vec2(bayId + bldgId.x * 5.0, floorId + bldgId.y * 7.0)));
         float n109LitGate = mix(1.0, floorActive * roomActive, step(0.5, uRoomHeight));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.032, 0.048, 0.076), winMask * (1.0 - n109LitGate));`
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.032, 0.048, 0.076), winMask * (1.0 - n109LitGate));
+        vec2 svUvFac = clamp((vN109WorldPos.xz - uSkyVisBounds.xy) / uSkyVisBounds.zw, 0.0, 1.0);
+        float skyVisFac = texture2D(uSkyVisTex, svUvFac).r;
+        float canyonAO = mix(mix(0.50, 1.0, skyVisFac), 1.0, smoothstep(4.0, 44.0, vN109WorldPos.y));
+        diffuseColor.rgb *= canyonAO;`
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -448,7 +459,12 @@ export class PhotoFacadeMaterials {
   private rooftopMat: THREE.MeshStandardMaterial;
   public readonly ready: Promise<void>;
 
-  constructor() {
+  constructor(skyVisMap?: SkyVisibilityMap) {
+    const fallbackTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    fallbackTex.needsUpdate = true;
+    const svTex = skyVisMap ? skyVisMap.texture : fallbackTex;
+    const svBounds = skyVisMap ? skyVisMap.bounds : new THREE.Vector4(-320, -240, 640, 480);
+
     this.rooftopMat = new THREE.MeshStandardMaterial({
       color: '#1b2029',
       roughness: 0.85,
@@ -470,7 +486,9 @@ export class PhotoFacadeMaterials {
           interiorStrength: cfg.interiorStrength,
           roomWidth: cfg.roomWidth,
           roomHeight: cfg.roomHeight,
-          warmBias: cfg.warmBias
+          warmBias: cfg.warmBias,
+          skyVisTex: svTex,
+          skyVisBounds: svBounds
         });
         return mat;
       });

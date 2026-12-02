@@ -4,6 +4,8 @@ export interface WetGroundUniforms {
   uTime: { value: number };
   uWetness: { value: number };
   uRain: { value: number };
+  uSkyVisTex: { value: THREE.DataTexture };
+  uSkyVisBounds: { value: THREE.Vector4 };
 }
 
 export interface WetRainPuddleOptions {
@@ -26,6 +28,8 @@ export function enhanceMaterialWithRainPuddles(
     shader.uniforms['uTime'] = uniforms.uTime;
     shader.uniforms['uWetness'] = uniforms.uWetness;
     shader.uniforms['uRain'] = uniforms.uRain;
+    shader.uniforms['uSkyVisTex'] = uniforms.uSkyVisTex;
+    shader.uniforms['uSkyVisBounds'] = uniforms.uSkyVisBounds;
     shader.uniforms['uIsRoad'] = { value: isRoadVal };
     shader.uniforms['uPuddleScale'] = { value: opts.puddleScale };
     shader.uniforms['uRippleStrength'] = { value: opts.rippleStrength };
@@ -61,6 +65,8 @@ export function enhanceMaterialWithRainPuddles(
         uniform float uTime;
         uniform float uWetness;
         uniform float uRain;
+        uniform sampler2D uSkyVisTex;
+        uniform vec4 uSkyVisBounds;
         uniform float uIsRoad;
         uniform float uPuddleScale;
         uniform float uRippleStrength;
@@ -125,9 +131,12 @@ export function enhanceMaterialWithRainPuddles(
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        vec2 svUvWet = clamp((vWetWorldPos.xz - uSkyVisBounds.xy) / uSkyVisBounds.zw, 0.0, 1.0);
+        float skyVisWet = texture2D(uSkyVisTex, svUvWet).r;
         float wetGutter = uIsRoad > 0.5 ? pow(abs(fract(vWetUv.x) * 2.0 - 1.0), 3.0) : 0.0;
         float wetPuddle = nycPuddleMask(vWetWorldPos.xz, wetGutter);
         float wetFilm = clamp(uWetness * (0.72 + 0.28 * nycWetNoise(vWetWorldPos.xz * 0.14)), 0.0, 1.0);
+        diffuseColor.rgb *= mix(0.46, 1.14, skyVisWet);
         diffuseColor.rgb *= mix(1.0, 0.64, wetFilm * (0.45 + 0.55 * uIsRoad));
         diffuseColor.rgb *= mix(1.0, 0.72, wetPuddle);`
       )
@@ -155,7 +164,7 @@ export function enhanceMaterialWithRainPuddles(
           float fresWet = pow(1.0 - max(dot(vec3(0.0, 1.0, 0.0), viewDirWet), 0.0), 2.8);
           float glintNoise = nycWetNoise(vec2(vWetWorldPos.x * 0.11, vWetWorldPos.z * 0.11 + uTime * 0.04));
           vec3 cityReflectTint = mix(vec3(0.18, 0.36, 0.58), vec3(0.58, 0.40, 0.22), smoothstep(0.42, 0.72, glintNoise));
-          totalEmissiveRadiance += cityReflectTint * wetPuddle * fresWet * (0.28 + 0.18 * uWetness);
+          totalEmissiveRadiance += cityReflectTint * wetPuddle * fresWet * (0.28 + 0.18 * uWetness) * mix(0.45, 1.15, skyVisWet);
         }`
       );
   };

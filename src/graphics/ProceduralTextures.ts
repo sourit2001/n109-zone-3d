@@ -1012,18 +1012,19 @@ export class ProceduralTextures {
     ctx.shadowColor = glowColor;
     ctx.shadowBlur = 22;
     ctx.fillStyle = '#ffffff';
-    ctx.font = `700 ${Math.floor(height * 0.34)}px "SF Pro Display", "PingFang SC", sans-serif`;
-    ctx.fillText(mainText, width / 2, subText ? height * 0.42 : height * 0.52);
+    ctx.font = `700 ${Math.floor(height * 0.30)}px "SF Pro Display", "PingFang SC", sans-serif`;
+    const maxW = width - 44;
+    ctx.fillText(mainText, width / 2, subText ? height * 0.42 : height * 0.52, maxW);
 
     ctx.shadowBlur = 10;
     ctx.fillStyle = glowColor;
-    ctx.fillText(mainText, width / 2, subText ? height * 0.42 : height * 0.52);
+    ctx.fillText(mainText, width / 2, subText ? height * 0.42 : height * 0.52, maxW);
 
     if (subText) {
       ctx.shadowBlur = 8;
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = `500 ${Math.floor(height * 0.14)}px "PingFang SC", monospace`;
-      ctx.fillText(subText, width / 2, height * 0.76);
+      ctx.font = `500 ${Math.floor(height * 0.135)}px "PingFang SC", monospace`;
+      ctx.fillText(subText, width / 2, height * 0.76, maxW);
     }
     ctx.restore();
 

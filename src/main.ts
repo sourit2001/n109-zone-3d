@@ -12,6 +12,7 @@ import { SHOWCASE_STOPS } from './data/n109ShowcaseData';
 import { createCinematicGradePass } from './graphics/CinematicGradePass';
 import { ProceduralTextures } from './graphics/ProceduralTextures';
 import { PhotoFacadeMaterials } from './graphics/PhotoFacadeMaterials';
+import { SkyVisibilityMap } from './graphics/SkyVisibilityMap';
 import { createEnvGroundLightsTexture, createEnvSkylineTexture } from './graphics/FacadeMaterial';
 import { createN109SkyDomeMaterial } from './shaders/CurtainWallShader';
 import { AtmosphereMood, DioramaCutawayId, ShowcaseStop } from './types';
@@ -38,6 +39,7 @@ class N109DioramaShowcaseApp {
   private targetMoodMix = 0;
 
   private textures!: ProceduralTextures;
+  private skyVisMap!: SkyVisibilityMap;
   private photoMats!: PhotoFacadeMaterials;
   private skyscrapers!: SkyscraperGenerator;
   private infrastructure!: InfrastructureBuilder;
@@ -46,6 +48,7 @@ class N109DioramaShowcaseApp {
   private ui!: ShowcaseUI;
   private sound = new SoundEngine();
   private audioPlaying = false;
+  private pendingScreenshot = false;
 
   private worldContainer = new THREE.Group();
   private clock = new THREE.Clock();
@@ -118,17 +121,33 @@ class N109DioramaShowcaseApp {
     // 3. 构建 1:1 地图对齐的水系、运河、高地、路网、摩天楼群与 17 处 Wiki 具名地标
     this.scene.add(this.worldContainer);
     this.textures = new ProceduralTextures();
-    this.photoMats = new PhotoFacadeMaterials();
+    this.skyVisMap = new SkyVisibilityMap();
+    this.photoMats = new PhotoFacadeMaterials(this.skyVisMap);
 
-    this.infrastructure = new InfrastructureBuilder(this.worldContainer, this.textures);
+    this.infrastructure = new InfrastructureBuilder(
+      this.worldContainer,
+      this.textures,
+      this.skyVisMap
+    );
     this.infrastructure.buildAll();
 
-    this.skyscrapers = new SkyscraperGenerator(this.worldContainer, this.textures, this.photoMats);
+    this.skyscrapers = new SkyscraperGenerator(
+      this.worldContainer,
+      this.textures,
+      this.photoMats,
+      this.skyVisMap
+    );
     this.skyscrapers.populateMetropolisSkyline();
 
-    this.landmarks = new LandmarkDioramas(this.scene, this.textures, this.photoMats);
+    this.landmarks = new LandmarkDioramas(
+      this.scene,
+      this.textures,
+      this.photoMats,
+      this.skyVisMap
+    );
     this.worldContainer.add(this.landmarks.landmarksGroup);
     this.landmarks.buildAll();
+    this.skyVisMap.bake();
 
     // 4. 初始化航拍自由旋转相机
     this.showcaseCam = new ShowcaseCamera(
@@ -210,6 +229,9 @@ class N109DioramaShowcaseApp {
         }
         const muted = this.sound.toggleMute();
         return !muted;
+      },
+      onCapturePhoto: () => {
+        this.pendingScreenshot = true;
       }
     });
 
@@ -304,6 +326,19 @@ class N109DioramaShowcaseApp {
     this.ui.updateFrame(pins, this.showcaseCam.controls.target, this.camera.position);
 
     this.composer.render();
+
+    if (this.pendingScreenshot) {
+      this.pendingScreenshot = false;
+      try {
+        const dataUrl = this.renderer.domElement.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = `n109-blue-hour-${Date.now()}.png`;
+        link.click();
+      } catch (err) {
+        console.warn('Cinema photo capture failed:', err);
+      }
+    }
   };
 }
 

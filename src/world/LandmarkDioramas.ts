@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getTerrainElevation, mapToWorld } from '../data/n109ShowcaseData';
 import { ProceduralTextures } from '../graphics/ProceduralTextures';
 import { PhotoFacadeMaterials, PhotoFacadePreset } from '../graphics/PhotoFacadeMaterials';
+import { SkyVisibilityMap } from '../graphics/SkyVisibilityMap';
 import { DioramaCutawayId } from '../types';
 
 function createOctagonalExtrusion(
@@ -298,7 +299,8 @@ export class LandmarkDioramas {
   constructor(
     private scene: THREE.Scene,
     private textures: ProceduralTextures,
-    private photoMats: PhotoFacadeMaterials
+    private photoMats: PhotoFacadeMaterials,
+    private skyVis?: SkyVisibilityMap
   ) {
     this.cutawayRoot.position.set(0, 420, 0);
     this.cutawayRoot.visible = false;
@@ -343,6 +345,27 @@ export class LandmarkDioramas {
   }
 
   public buildAll(): void {
+    // 注册主要地标遮挡轮廓至天空可见度遮蔽场 (SkyVisibilityMap)
+    if (this.skyVis) {
+      const heroMasses: Array<[number, number, number, number, number]> = [
+        [910, 585, 22, 22, 92],
+        [1125, 515, 28, 22, 34],
+        [1380, 505, 28, 23, 22],
+        [1095, 695, 18, 16, 22],
+        [1330, 825, 24, 22, 26],
+        [425, 245, 30, 22, 26],
+        [1375, 270, 24, 18, 24],
+        [420, 745, 22, 18, 24],
+        [815, 725, 20, 18, 24],
+        [560, 865, 36, 36, 24],
+        [635, 975, 28, 24, 22]
+      ];
+      for (const [mx, my, bw, bd, bh] of heroMasses) {
+        const [wx, wz] = mapToWorld(mx, my);
+        this.skyVis.registerBuilding(wx, wz, bw, bd, bh);
+      }
+    }
+
     // 1. 中心城区与东区 8 大地标
     this.buildSolonHotelCentral();
     this.buildUmertaStreetBoulevard();
@@ -530,6 +553,18 @@ export class LandmarkDioramas {
     );
     carpet.position.set(0, 1.15, 10.8);
     g.add(carpet);
+
+    // 正门石砖人行道外缘与黄色盲道引导带
+    const tactileCurbMat = new THREE.MeshStandardMaterial({ color: '#ca8a04', roughness: 0.72 });
+    const brickCurbMat = new THREE.MeshStandardMaterial({ color: '#27242c', roughness: 0.82 });
+    const curbApron = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.14, 1.8), brickCurbMat);
+    curbApron.position.set(0, 0.22, 12.6);
+    curbApron.receiveShadow = true;
+    g.add(curbApron);
+
+    const tactileLine = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.04, 0.34), tactileCurbMat);
+    tactileLine.position.set(0, 0.31, 13.1);
+    g.add(tactileLine);
 
     const solonSign = new THREE.Mesh(
       new THREE.PlaneGeometry(7.2, 1.75),
@@ -825,14 +860,31 @@ export class LandmarkDioramas {
       g.add(streetSign);
     }
 
-    // 街道发光斑马线
-    for (let z = -3.2; z <= 3.2; z += 1.05) {
-      const stripe = new THREE.Mesh(
-        new THREE.BoxGeometry(3.2, 0.05, 0.45),
-        new THREE.MeshBasicMaterial({ color: '#e2e8f0' })
-      );
-      stripe.position.set(4.5, 0.12, z);
+    // 人眼尺度：真实高度抬升的哑光人行斑马线 + 深色砖石人行道护沿 + 黄色盲道条
+    const zebraMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.56 });
+    const sidewalkBrickMat = new THREE.MeshStandardMaterial({ color: '#24222b', roughness: 0.84 });
+    const tactileMat = new THREE.MeshStandardMaterial({ color: '#ca8a04', roughness: 0.72 });
+
+    for (let z = -3.1; z <= 3.1; z += 1.02) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.05, 0.46), zebraMat);
+      stripe.position.set(4.5, 0.28, z);
+      stripe.receiveShadow = true;
       g.add(stripe);
+    }
+
+    for (const sz of [-5.2, 5.2]) {
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(18.0, 0.22, 2.6), sidewalkBrickMat);
+      walk.position.set(2.0, 0.22, sz);
+      walk.receiveShadow = true;
+      g.add(walk);
+
+      const tactileStrip = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.04, 0.34), tactileMat);
+      tactileStrip.position.set(2.0, 0.35, sz + (sz > 0 ? -0.95 : 0.95));
+      g.add(tactileStrip);
+
+      const tactileCross = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.04, 0.34), tactileMat);
+      tactileCross.position.set(4.5, 0.35, sz + (sz > 0 ? -1.15 : 1.15));
+      g.add(tactileCross);
     }
 
     const pt = new THREE.PointLight('#38bdf8', 20, 38, 1.4);
@@ -1302,7 +1354,21 @@ export class LandmarkDioramas {
     flyCap.position.set(0, 22.6, -5.8);
     g.add(flyCap);
 
-    // 6. 克制的正面柱廊暖金建筑洗墙光
+    // 6. 门前人行斑马线与黄色盲道引导带
+    const concZebraMat = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.56 });
+    for (let cx = -5.4; cx <= 5.4; cx += 1.2) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.04, 2.4), concZebraMat);
+      stripe.position.set(cx, 0.16, 17.6);
+      g.add(stripe);
+    }
+    const concTactile = new THREE.Mesh(
+      new THREE.BoxGeometry(14.5, 0.04, 0.34),
+      new THREE.MeshStandardMaterial({ color: '#ca8a04', roughness: 0.72 })
+    );
+    concTactile.position.set(0, 0.16, 15.7);
+    g.add(concTactile);
+
+    // 7. 克制的正面柱廊暖金建筑洗墙光
     const pt = new THREE.PointLight('#f5c97b', 18, 38, 1.6);
     pt.position.set(0, 8.5, 12.2);
     g.add(pt);

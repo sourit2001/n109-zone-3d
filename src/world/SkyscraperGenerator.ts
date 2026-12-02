@@ -11,6 +11,7 @@ import {
 } from '../data/n109ShowcaseData';
 import { ProceduralTextures } from '../graphics/ProceduralTextures';
 import { PhotoFacadeMaterials, PhotoFacadePreset } from '../graphics/PhotoFacadeMaterials';
+import { SkyVisibilityMap } from '../graphics/SkyVisibilityMap';
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -182,7 +183,8 @@ export class SkyscraperGenerator {
   constructor(
     private parentGroup: THREE.Group,
     private textures: ProceduralTextures,
-    private photoMats: PhotoFacadeMaterials
+    private photoMats: PhotoFacadeMaterials,
+    private skyVis?: SkyVisibilityMap
   ) {
     this.parentGroup.add(this.cityGroup);
     this.initMaterialPools();
@@ -420,6 +422,7 @@ export class SkyscraperGenerator {
     accent: 'cyan' | 'violet' | 'crimson' | 'gold'
   ): void {
     const [wx, wz] = mapToWorld(mx, my);
+    this.skyVis?.registerBuilding(wx, wz, width, depth, height);
     const g = new THREE.Group();
     g.position.set(wx, getTerrainElevation(wx, wz), wz);
 
@@ -729,6 +732,7 @@ export class SkyscraperGenerator {
             const bw = 7.5 + rng() * 6.5;
             const bd = 6.8 + rng() * 6.0;
             const bh = 10.0 + rng() * 22.0;
+            this.skyVis?.registerBuilding(wx, wz, bw, bd, bh);
             const bGroup = new THREE.Group();
             bGroup.position.set(wx, wy, wz);
             bGroup.rotation.y = (rng() - 0.5) * 0.16;
@@ -763,6 +767,7 @@ export class SkyscraperGenerator {
             const bw = 6.5 + rng() * 4.5;
             const bd = 6.0 + rng() * 4.2;
             const bh = 8.5 + rng() * 11.0;
+            this.skyVis?.registerBuilding(wx, wz, bw, bd, bh);
             const bGroup = new THREE.Group();
             bGroup.position.set(wx, wy, wz);
             bGroup.rotation.y = (rng() - 0.5) * 0.25;
@@ -791,6 +796,7 @@ export class SkyscraperGenerator {
             const bw = 8.8 + rng() * 5.6;
             const bd = 8.2 + rng() * 5.2;
             const bh = (28 + rng() * 68) * heightFactor;
+            this.skyVis?.registerBuilding(wx, wz, bw, bd, bh);
 
             const bGroup = new THREE.Group();
             bGroup.position.set(wx, wy, wz);

@@ -447,3 +447,131 @@ body {
     bottom: 102px;
   }
 }
+
+/* 2.39:1 电影宽银幕拍照模式 (Blue Hour anamorphic matte frame) */
+#ui-root.cinema-mode .top-header,
+#ui-root.cinema-mode .mini-map-card,
+#ui-root.cinema-mode .inspector-card,
+#ui-root.cinema-mode .dock-wrapper,
+#ui-root.cinema-mode .pins-layer {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+}
+
+.cinema-photo-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  z-index: 30;
+}
+
+#ui-root.cinema-mode .cinema-photo-overlay {
+  opacity: 1;
+}
+
+.cinema-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: max(54px, calc((100vh - 100vw / 2.39) / 2));
+  background: rgba(3, 4, 8, 0.96);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: rgba(226, 232, 240, 0.72);
+  pointer-events: auto;
+}
+
+.cinema-bar-top {
+  top: 0;
+  border-bottom: 1px solid rgba(255, 176, 102, 0.2);
+}
+
+.cinema-bar-bottom {
+  bottom: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.cinema-title-tag {
+  color: #ffb066;
+  font-weight: 600;
+}
+
+.cinema-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cinema-grid {
+  position: fixed;
+  inset: max(54px, calc((100vh - 100vw / 2.39) / 2)) 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.cinema-grid.visible {
+  opacity: 1;
+}
+
+.cinema-grid .cg-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.cinema-grid .cg-v1 {
+  left: 33.333%;
+}
+
+.cinema-grid .cg-v2 {
+  left: 66.666%;
+}
+
+.cinema-grid .cg-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.cinema-grid .cg-h1 {
+  top: 33.333%;
+}
+
+.cinema-grid .cg-h2 {
+  top: 66.666%;
+}
+
+.cinema-flash {
+  position: fixed;
+  inset: 0;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.cinema-flash.flashing {
+  animation: cinemaShutterFlash 0.34s ease-out;
+}
+
+@keyframes cinemaShutterFlash {
+  0% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
